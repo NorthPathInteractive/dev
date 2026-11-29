@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111027">
+<title>Rex the Dinosaur · Crash on Scrap Planet</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#111027;color:#f4ecff}
+*{box-sizing:border-box}body{margin:0}main{width:min(960px,100%);margin:auto;padding:20px 16px 40px}
+header,.hud{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}a{color:#8bf8e4}
+small{color:#c7b8df}h1{font-size:clamp(2.2rem,7vw,4.6rem);letter-spacing:-.065em;line-height:1;margin:14px 0 6px}h2{margin:0}
+.subtitle{color:#ffc88b;margin:0 0 18px}.hud{padding:12px 0;font-weight:700}
+canvas{width:100%;display:block;image-rendering:pixelated;border:1px solid #65528e;border-radius:12px;background:#291d49}
+article{margin-top:14px;padding:16px;background:#201939;border:1px solid #65528e;border-radius:12px}p{line-height:1.5}
+#actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px}
+button{font:inherit;font-weight:800;text-align:left;min-height:52px;padding:10px 14px;color:#111027;background:#8bf8e4;border:0;border-radius:7px;cursor:pointer}
+button:nth-child(n+2){background:#e9d8ff}button small{display:block;color:#33274d;font-weight:600}
+button:focus-visible,a:focus-visible{outline:3px solid #ffc88b;outline-offset:3px}
+@keyframes slam{0%{transform:scale(.94);filter:brightness(2)}65%{transform:scale(1.02)}100%{transform:none}}
+.slam{animation:slam .38s ease-out}@media(prefers-reduced-motion:reduce){.slam{animation:none}}
+</style>
+<main>
+<header><a href="./">← Dino-Matic</a><small>Adventure demo v0.1.0</small></header>
+<h1>Rex the Dinosaur</h1><p class="subtitle">Crash on Scrap Planet</p>
+<div class="hud" id="hud"></div>
+<canvas width="480" height="214" id="scene" aria-hidden="true"></canvas>
+<article>
+<div aria-live="polite"><h2 id="title" tabindex="-1"></h2><p id="story"></p></div>
+<div id="actions"></div>
+</article>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const ctx = $('scene').getContext('2d');
+const parts = ['Power Core', 'Nav Chip', 'Thruster'];
+const mods = [
+  {name:'Shock Tail', slot:'tail', tip:'Give Tail Bash extra power.'},
+  {name:'Steel Plates', slot:'body', tip:'Take less damage every turn.'},
+  {name:'Jump Jets', slot:'feet', tip:'Make Jet Jump hit harder.'},
+  {name:'Pulse Visor', slot:'head', tip:'Add power to every attack.'},
+  {name:'Repair Claw', slot:'claw', tip:'Recover one heart after a win.'}
+];
+const foes = [
+  {name:'Scrap Sentry', hp:6, hit:1, color:'#f2679d'},
+  {name:'Crater Crawler', hp:8, hit:2, color:'#ffac6e'},
+  {name:'Forge Guardian', hp:11, hit:2, color:'#e984fa'}
+];
+let state;
+let stage;
+let deck;
+let rewards;
+let enemy;
+let enemyHp;
+let turn;
+let last;
+const pick = items => items[Math.floor(Math.random()*items.length)];
+function shuffle(items){
+  const result = [...items];
+  for(let i=result.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [result[i],result[j]]=[result[j],result[i]];
+  }
+  return result;
+}
+function reset(){
+  state={hp:10, parts:[], gear:[]};
+  deck=[];
+  enemy=null;
+  show('camp','Crash Site','Rex’s ship is grounded. Find its Power Core, Nav Chip, and Thruster to fly home.',[['Explore',explore]]);
+}
+function camp(message){
+  const choices = state.parts.length===parts.length ? [['Launch the ship',launch]] : [['Explore',explore]];
+  show('camp','Crash Site',message,choices);
+}
+function launch(){
+  show('win','Liftoff!','The ship is whole. Rex blasts off with his new robot gear.',[['Play again',reset]]);
+}
+function explore(){
+  if(state.parts.length===parts.length){camp('All three parts are installed. Ready for liftoff.');return;}
+  if(!deck.length){
+    if(state.parts.length===0) deck=[...shuffle(['cache','friend','part']),'battle'];
+    else if(state.parts.length===2) deck=['part',...shuffle(['battle','cache','friend'])];
+    else deck=shuffle(['battle','cache','friend','part']);
+  }
+  switch(deck.pop()){
+    case 'battle':
+      enemy=foes[state.parts.length];enemyHp=enemy.hp;turn=0;
+      battle('A '+enemy.name+' blocks the trail.');
+      break;
+    case 'cache':
+      show('cache','Salvage Chest','Something is rattling inside.',[['Open chest',()=>{
+        state.hp=Math.min(10,state.hp+3);
+        camp('Rex found a repair kit. Recovered up to three hearts.');
+      }]]);
+      break;
+    case 'friend':
+      show('friend','Bolt the Mechanic','“I saw a piece of your ship fall near here. I can fix up your armor while you look.”',[['Accept repairs',()=>{
+        state.hp=10;camp('Bolt patched up Rex’s armor. Hearts are full.');
+      }]]);
+      break;
+    case 'part': {
+      const part=parts[state.parts.length];
+      show('part','Ship Part Found',part+' is wedged in a pile of scrap.',[['Recover '+part,()=>{
+        state.parts.push(part);camp(part+' installed. '+state.parts.length+' of '+parts.length+' ship parts recovered.');
+      }]]);
+      break;
+    }
+  }
+}
+function equipped(slot){return state.gear.some(mod=>mod.slot===slot);}
+function battle(message){
+  const winding=turn%3===2;
+  const bash=3+Number(equipped('tail'))*2+Number(equipped('head'));
+  const jump=2+Number(equipped('feet'))*2+Number(equipped('head'));
+  show('battle',enemy.name+' · '+enemyHp+'/'+enemy.hp+' HP',
+    message+' '+(winding?'Heavy strike incoming! Jet Jump dodges it.':'The robot readies a quick hit.'),
+    [['Tail Bash',()=>attack(bash,false),bash+' damage'],['Jet Jump',()=>attack(jump,true),jump+' damage · dodges heavy strikes']]);
+}
+function attack(power,jump){
+  enemyHp-=power;
+  if(enemyHp<=0){
+    if(equipped('claw'))state.hp=Math.min(10,state.hp+1);
+    state.hp=Math.min(10,state.hp+2);
+    rewards=shuffle(mods.filter(mod=>!equipped(mod.slot))).slice(0,3);
+    show('reward','Choose one upgrade','Rex won the battle and recovered up to two hearts. Pick a piece of robot gear to wear.',
+      rewards.map(mod=>[mod.name,()=>install(mod),mod.tip]));
+    return;
+  }
+  const heavy=turn%3===2;
+  const damage=heavy&&jump ? 0 : Math.max(0,enemy.hit+Number(heavy)-Number(equipped('body')));
+  state.hp=Math.max(0,state.hp-damage);turn++;
+  if(!state.hp){
+    show('loss','Rex Needs Repairs','Rex is out of hearts. Try the crash site again.',[['Try again',reset]]);
+    return;
+  }
+  battle('Rex dealt '+power+' damage. '+(damage?'Rex lost '+damage+' '+(damage===1?'heart.':'hearts.'):'Rex escaped damage.'));
+}
+function install(mod){
+  state.gear.push(mod);
+  show('upgrade',mod.name+' equipped!',mod.tip,[['Keep exploring',()=>camp('Rex is ready to explore again.')]]);
+  $('scene').classList.remove('slam');
+  void $('scene').offsetWidth;
+  $('scene').classList.add('slam');
+}
+function show(next,title,story,actions){
+  stage=next;
+  $('hud').textContent='Hearts '+state.hp+'/10  ·  Ship parts '+state.parts.length+'/3  ·  Gear '+(state.gear.map(mod=>mod.name).join(', ')||'—');
+  $('title').textContent=title;$('story').textContent=story;
+  $('actions').replaceChildren(...actions.map(([label,action,tip])=>{
+    const button=document.createElement('button');
+    button.textContent=label;
+    if(tip){const detail=document.createElement('small');detail.textContent=tip;button.append(detail);}
+    button.addEventListener('click',action);
+    return button;
+  }));
+  draw();
+  if(last) $('title').focus({preventScroll:true});
+  last=next;
+}
+function rect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(x,y,w,h);}
+function dino(x,y,s){
+  const block=(dx,dy,w,h,color)=>rect(x+dx*s,y+dy*s,w*s,h*s,color);
+  const green='#72deb2', shade='#38917f', dark='#162c46';
+  block(1,13,5,3,shade);block(4,15,10,3,green);block(9,10,13,10,green);
+  block(17,4,7,11,green);block(20,1,10,8,green);block(24,8,7,3,shade);
+  block(26,3,2,2,dark);block(26,8,4,1,dark);
+  block(20,13,5,2,shade);block(13,19,3,6,green);block(19,19,3,6,shade);
+  block(13,24,5,2,green);block(19,24,5,2,shade);
+  if(equipped('tail')){block(0,12,5,5,'#efcaff');block(0,13,2,2,'#fff396');}
+  if(equipped('body')){block(10,11,10,6,'#b6bced');block(11,12,7,2,'#f4e9ff');}
+  if(equipped('feet')){block(12,23,6,3,'#a7a5ee');block(13,26,4,2,'#ffaf70');}
+  if(equipped('head')){block(23,3,7,3,'#ff5ea9');block(27,3,2,1,'#fff0f9');}
+  if(equipped('claw')) block(23,13,4,3,'#d4d5f6');
+}
+function draw(){
+  const sky=ctx.createLinearGradient(0,0,0,214);
+  sky.addColorStop(0,'#17112f');sky.addColorStop(1,'#694278');
+  rect(0,0,480,214,sky);
+  for(let i=0;i<48;i++)rect((i*89+9)%480,(i*i*17+11)%124,2,2,i%7===0?'#ffc88b':'#806fa0');
+  ctx.fillStyle='#efac9e';ctx.beginPath();ctx.arc(380,57,33,0,Math.PI*2);ctx.fill();
+  rect(349,64,62,3,'#bf7a8b');rect(353,73,54,3,'#bf7a8b');
+  ctx.fillStyle='#39275b';ctx.beginPath();ctx.moveTo(0,151);ctx.lineTo(61,77);ctx.lineTo(114,131);ctx.lineTo(157,101);ctx.lineTo(239,155);ctx.lineTo(326,111);ctx.lineTo(397,153);ctx.lineTo(459,117);ctx.lineTo(480,143);ctx.lineTo(480,214);ctx.lineTo(0,214);ctx.fill();
+  rect(0,180,480,34,'#231b3b');rect(0,180,480,3,'#785387');
+  for(let i=0;i<23;i++)rect((i*67)%480,188+(i*19)%24,7+i%8,2,'#413058');
+  if(stage==='upgrade') dino(145,20,6);
+  else if(stage!=='win') dino(77,77,4);
+  if(stage==='battle'||stage==='reward'||stage==='friend'){
+    const color=stage==='friend'?'#ffc971':enemy.color;
+    rect(323,119,53,43,color);rect(333,113,33,10,color);rect(330,132,8,6,'#34213c');rect(354,132,8,6,'#34213c');
+    rect(313,139,12,14,color);rect(375,139,12,14,color);rect(326,161,15,18,color);rect(357,161,16,18,color);
+  }
+  if(stage==='cache'||stage==='part'){
+    rect(325,151,52,29,'#c88555');rect(325,156,52,4,'#ffe396');rect(347,156,9,11,'#fff3bb');
+  }
+  if(stage==='camp'||stage==='win'){
+    const y=stage==='win'?54:151;
+    rect(306,y,83,18,'#bec9e9');rect(331,y-14,36,15,'#656da2');rect(338,y-10,22,9,'#8ff0ed');
+    rect(296,y+11,28,13,'#8290b7');rect(376,y+11,26,13,'#8290b7');
+    if(stage==='win'){rect(329,y+18,36,22,'#f59574');rect(339,y+18,17,37,'#ffdd8a');}
+  }
+}
+reset();
+</script>
+</html>
