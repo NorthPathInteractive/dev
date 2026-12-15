@@ -20,7 +20,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #ffc88b;outline-offset:3p
 .slam{animation:slam .38s ease-out}@media(prefers-reduced-motion:reduce){.slam{animation:none}}
 </style>
 <main>
-<header><a href="./">← Dino-Matic</a><small>Adventure demo v0.1.0</small></header>
+<header><a href="./">← Dino-Matic</a><small>Adventure demo v0.2.0</small></header>
 <h1>Rex the Dinosaur</h1><p class="subtitle">Crash on Scrap Planet</p>
 <div class="hud" id="hud"></div>
 <canvas width="480" height="214" id="scene" aria-hidden="true"></canvas>
@@ -200,6 +200,79 @@ function draw(){
     if(stage==='win'){rect(329,y+18,36,22,'#f59574');rect(339,y+18,17,37,'#ffdd8a');}
   }
 }
-reset();
+
+let introFrame=0;
+function opening(){
+  cancelAnimationFrame(introFrame);
+  state={hp:10,parts:[],gear:[]};
+  const scenes=[
+    ['Beyond the stars','Rex is exploring deep space in his trusty spaceship.'],
+    ['Gravity alert!','A mysterious planet is pulling the ship toward its surface!'],
+    ['Emergency landing','The ship breaks through the atmosphere. Three vital parts fly loose!'],
+    ['Crash on Scrap Planet','Rex survives the crash, but his ship needs three missing parts: the Power Core, Nav Chip and Thruster.']
+  ];
+  let start=performance.now(), current=-1;
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function finish(){cancelAnimationFrame(introFrame);reset();}
+  function frame(now){
+    const elapsed=(now-start)/1000;
+    const i=Math.min(3,Math.floor(elapsed/5));
+    const t=Math.min(1,(elapsed-i*5)/5);
+    if(i!==current){
+      current=i;
+      show('intro',scenes[i][0],scenes[i][1],i===3?[['Begin adventure',finish],['Replay cinematic',opening]]:[['Skip intro',finish]]);
+    }
+    const u=reduce?0.65:t;
+    if(i===3){
+      stage='camp';draw();stage='intro';
+      for(let j=0;j<9;j++){
+        const y=140-((u*35+j*7)%40);
+        rect(336+j%3*7,y,4+j%3,4,'#a69bb5');
+      }
+      ['CORE','NAV','JET'].forEach((label,j)=>{
+        const x=247+j*72;
+        rect(x,12,66,30,'#201939');rect(x+3,15,60,24,'#483858');
+        ctx.fillStyle='#ffc88b';ctx.font='bold 11px monospace';ctx.fillText(label,x+11,26);
+        ctx.fillStyle='#ff839e';ctx.font='9px monospace';ctx.fillText('MISSING',x+10,37);
+      });
+      if(t<1)introFrame=requestAnimationFrame(frame);
+      return;
+    }
+    rect(0,0,480,214,i===2?'#44264c':'#100e2b');
+    for(let j=0;j<100;j++){
+      const x=((j*89+4800-Math.floor(u*(i+1)*90))%480);
+      const y=(j*j*17+11)%214;
+      rect(x,y,i===2?8:2,2,j%7===0?'#ffc88b':'#9a8fb8');
+    }
+    if(i>0){
+      const radius=i===1?65+u*70:180;
+      ctx.fillStyle='#a95b83';ctx.beginPath();ctx.arc(430,i===1?160:260,radius,0,Math.PI*2);ctx.fill();
+      ctx.save();ctx.beginPath();ctx.arc(430,i===1?160:260,radius,0,Math.PI*2);ctx.clip();
+      for(let j=0;j<9;j++)rect(240,75+j*25,240,9,j%2?'#cb858d':'#774b78');
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.translate(i===0?80+u*220:i===1?140+u*210:90+u*260,i===0?95+Math.sin(u*6)*8:i===1?60+u*68:45+u*115);
+    ctx.rotate(i===0?0:i===1?u*.45:.45+Math.sin(u*18)*.1);
+    rect(-55,-6,90,28,'#bec9e9');rect(-36,-25,50,20,'#656da2');
+    rect(-30,-21,38,15,'#8ff0ed');
+    rect(-18,-18,14,10,'#72deb2');rect(-7,-17,3,3,'#162c46');
+    rect(-55,15,28,14,'#8290b7');rect(25,15,15,8,'#8290b7');rect(35,0,13,13,'#e4e9ff');
+    rect(-75-Math.sin(u*40)*8,0,20+Math.sin(u*40)*8,15,'#ff9a65');rect(-65,4,12,7,'#ffe396');
+    if(i===2){
+      for(let j=0;j<3;j++){
+        rect(-30-u*(35+j*20),-20-u*(25+j*16),10,9,['#ffc88b','#8bf8e4','#d4b4ff'][j]);
+      }
+      for(let j=0;j<12;j++)rect(-45-j*7,8+Math.sin(j+u*12)*18,4,3,'#ffab68');
+    }
+    ctx.restore();
+    if(i===1){ctx.fillStyle='#ff839e';ctx.font='bold 13px monospace';ctx.fillText('WARNING: GRAVITY LOCK',12,20);}
+    if(i===2){ctx.fillStyle='#ffc88b';ctx.font='bold 13px monospace';ctx.fillText('SYSTEM FAILURE',12,20);}
+    introFrame=requestAnimationFrame(frame);
+  }
+  introFrame=requestAnimationFrame(frame);
+}
+
+opening();
 </script>
 </html>
