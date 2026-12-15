@@ -20,7 +20,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #ffc88b;outline-offset:3p
 .slam{animation:slam .38s ease-out}@media(prefers-reduced-motion:reduce){.slam{animation:none}}
 </style>
 <main>
-<header><a href="./">← Dino-Matic</a><small>Adventure demo v0.2.0</small></header>
+<header><a href="./">← Dino-Matic</a><small>Adventure demo v0.3.0</small><button id="sound">Sound: ON</button></header>
 <h1>Rex the Dinosaur</h1><p class="subtitle">Crash on Scrap Planet</p>
 <div class="hud" id="hud"></div>
 <canvas width="480" height="214" id="scene" aria-hidden="true"></canvas>
@@ -76,7 +76,7 @@ function camp(message){
 function launch(){
   show('win','Liftoff!','The ship is whole. Rex blasts off with his new robot gear.',[['Play again',reset]]);
 }
-function explore(){
+function encounter(){
   if(state.parts.length===parts.length){camp('All three parts are installed. Ready for liftoff.');return;}
   if(!deck.length){
     if(state.parts.length===0) deck=[...shuffle(['cache','friend','part']),'battle'];
@@ -117,12 +117,12 @@ function battle(message){
     message+' '+(winding?'Heavy strike incoming! Jet Jump dodges it.':'The robot readies a quick hit.'),
     [['Tail Bash',()=>attack(bash,false),bash+' damage'],['Jet Jump',()=>attack(jump,true),jump+' damage · dodges heavy strikes']]);
 }
-function attack(power,jump){
+function resolveAttack(power,jump){
   enemyHp-=power;
   if(enemyHp<=0){
     if(equipped('claw'))state.hp=Math.min(10,state.hp+1);
     state.hp=Math.min(10,state.hp+2);
-    rewards=shuffle(mods.filter(mod=>!equipped(mod.slot))).slice(0,3);
+    rewards=shuffle(mods.filter(mod=>!equipped(mod.slot))).slice(0,3); if(!rewards.length){camp('Rex won! All gear is installed.');return;}
     show('reward','Choose one upgrade','Rex won the battle and recovered up to two hearts. Pick a piece of robot gear to wear.',
       rewards.map(mod=>[mod.name,()=>install(mod),mod.tip]));
     return;
@@ -138,7 +138,7 @@ function attack(power,jump){
 }
 function install(mod){
   state.gear.push(mod);
-  show('upgrade',mod.name+' equipped!',mod.tip,[['Keep exploring',()=>camp('Rex is ready to explore again.')]]);
+  show('upgrade',mod.name+' equipped!',mod.tip,[['Keep exploring',explore]]);
   $('scene').classList.remove('slam');
   void $('scene').offsetWidth;
   $('scene').classList.add('slam');
@@ -151,7 +151,7 @@ function show(next,title,story,actions){
     const button=document.createElement('button');
     button.textContent=label;
     if(tip){const detail=document.createElement('small');detail.textContent=tip;button.append(detail);}
-    button.addEventListener('click',action);
+    button.addEventListener('click',()=>{audioStart();fx('click');action();});
     return button;
   }));
   draw();
@@ -184,7 +184,7 @@ function draw(){
   rect(0,180,480,34,'#231b3b');rect(0,180,480,3,'#785387');
   for(let i=0;i<23;i++)rect((i*67)%480,188+(i*19)%24,7+i%8,2,'#413058');
   if(stage==='upgrade') dino(145,20,6);
-  else if(stage!=='win') dino(77,77,4);
+  else if(stage!=='win'&&stage!=='travel'&&stage!=='pit'&&stage!=='strike') dino(77,77,4);
   if(stage==='battle'||stage==='reward'||stage==='friend'){
     const color=stage==='friend'?'#ffc971':enemy.color;
     rect(323,119,53,43,color);rect(333,113,33,10,color);rect(330,132,8,6,'#34213c');rect(354,132,8,6,'#34213c');
@@ -216,10 +216,10 @@ function opening(){
   function finish(){cancelAnimationFrame(introFrame);reset();}
   function frame(now){
     const elapsed=(now-start)/1000;
-    const i=Math.min(3,Math.floor(elapsed/5));
-    const t=Math.min(1,(elapsed-i*5)/5);
+    const i=Math.min(3,Math.floor(elapsed/2.6));
+    const t=Math.min(1,(elapsed-i*2.6)/2.6);
     if(i!==current){
-      current=i;
+      current=i;fx(i===1?"alarm":i===2?"crash":i===3?"impact":"launch");
       show('intro',scenes[i][0],scenes[i][1],i===3?[['Begin adventure',finish],['Replay cinematic',opening]]:[['Skip intro',finish]]);
     }
     const u=reduce?0.65:t;
@@ -273,6 +273,61 @@ function opening(){
   introFrame=requestAnimationFrame(frame);
 }
 
-opening();
+
+let ac, muted=false, beat=0, animation=0;
+function audioStart(){
+ if(muted)return;
+ try{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume().catch(()=>{});}catch(e){}
+}
+function tone(f,end,d,vol=.035,type='triangle',delay=0){
+ if(!ac||muted||ac.state!=='running')return;
+ const t=ac.currentTime+delay,o=ac.createOscillator(),g=ac.createGain();
+ o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(Math.max(20,end),t+d);
+ g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+d);
+}
+function fx(k){
+ if(k==='alarm'){for(let i=0;i<4;i++)tone(750,420,.22,.055,'square',i*.32);}
+ if(k==='crash'){for(let i=0;i<5;i++)tone(180+i*30,35,.45,.07,'sawtooth',i*.17);}
+ if(k==='impact')tone(110,25,.7,.09,'triangle');
+ if(k==='launch')tone(70,210,.8,.05,'sawtooth');
+ if(k==='jump')tone(180,850,.35,.055,'square');
+ if(k==='tail'){tone(900,80,.24,.06,'sawtooth');tone(140,35,.3,.07,'triangle',.28);}
+ if(k==='click')tone(480,630,.08,.018);
+ if(k==='walk')tone(100,65,.09,.03);
+}
+$('sound').onclick=()=>{muted=!muted;$('sound').textContent='Sound: '+(muted?'OFF':'ON');if(!muted)audioStart();};
+setInterval(()=>{if(!ac||muted)return;const notes=[220,262,330,392,330,262,196,262];const n=notes[beat%8];tone(n,n,.18,.018,'triangle');if(beat%2===0)tone(n/2,n/2,.25,.022,'sine');beat++;},260);
+function animateScene(ms,paint,done){
+ cancelAnimationFrame(animation);const start=performance.now(), reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ $('actions').querySelectorAll('button').forEach(b=>b.disabled=true);
+ function f(now){const t=Math.min(1,(now-start)/ms);paint(reduce?1:t);if(t<1)animation=requestAnimationFrame(f);else done();}
+ animation=requestAnimationFrame(f);
+}
+function explore(){
+ if(state.parts.length===parts.length){camp('All three parts are installed. Ready for liftoff.');return;}
+ show('fork','Two paths ahead','Which way should Rex go? Read the clues before choosing.',[
+ ['Left: Salvage trail',()=>travel(false),'Robot tracks. Easier ground, possible battle.'],
+ ['Right: Crater shortcut',()=>travel(true),'A deep pit blocks the path. Time your jump!']]);
+}
+function travel(risky){
+ show('travel','On the move','Rex explores the planet.',[]);
+ fx('walk');
+ animateScene(850,t=>{draw();dino(15+t*280,77+Math.sin(t*35)*3,4);},()=>risky?pit():encounter());
+}
+function pit(){
+ show('pit','Jump the crater!','Press Jump when the moving marker is in the green zone.',[['Jump!',()=>finishPit(false)],['Take the long way',()=>{cancelAnimationFrame(animation);encounter();}]]);
+ const start=performance.now();let marker=0,active=true;
+ function paint(now){if(!active||stage!=='pit')return;marker=(Math.sin((now-start)/520)+1)/2;draw();rect(220,180,65,34,'#100e23');dino(62,77,4);rect(80,12,320,12,'#705078');rect(200,12,95,12,'#72deb2');rect(80+marker*315,8,5,20,'#fff3bb');animation=requestAnimationFrame(paint);}
+ function finishPit(){active=false;cancelAnimationFrame(animation);const ok=marker>=.375&&marker<=.672;fx(ok?'jump':'impact');animateScene(650,t=>{draw();rect(220,180,65,34,'#100e23');dino(62+t*(ok?250:130),77-(ok?65:35)*Math.sin(Math.PI*t)+(ok?0:75*t*t),4);},()=>{if(!ok)state.hp=Math.max(0,state.hp-1);if(!state.hp){show('loss','Rex Needs Repairs','Rex lost his last heart in the pit.',[['Try again',reset]]);return;}show('camp',ok?'Great jump!':'Oops!',''+(ok?'Rex cleared the pit.':'Rex fell and lost one heart.'),[['Keep going',encounter]]);});}
+ animation=requestAnimationFrame(paint);
+}
+function attack(power,jump){
+ show('strike',jump?'Jet Jump!':'Tail Bash!','Rex attacks!',[]);
+ fx(jump?'jump':'tail');
+ animateScene(700,t=>{draw();const x=77+Math.sin(Math.PI*t)*160;dino(x,77-(jump?70:8)*Math.sin(Math.PI*t),4);rect(323,119,53,43,enemy.color);rect(333,113,33,10,enemy.color);rect(330,132,8,6,'#34213c');rect(354,132,8,6,'#34213c');if(t>.35&&t<.85){for(let j=0;j<12;j++)rect(310+Math.cos(j*2)*t*45,135+Math.sin(j*2)*t*35,4,4,'#fff396');}},()=>resolveAttack(power,jump));
+}
+
+state={hp:10,parts:[],gear:[]};
+show('intro','Ready for launch?','Tap to start the cinematic with music and sound effects.',[['Start adventure',opening]]);
 </script>
 </html>
