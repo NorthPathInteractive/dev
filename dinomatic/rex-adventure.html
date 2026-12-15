@@ -18,9 +18,9 @@ button:nth-child(n+2){background:#e9d8ff}button small{display:block;color:#33274
 button:focus-visible,a:focus-visible{outline:3px solid #ffc88b;outline-offset:3px}
 @keyframes slam{0%{transform:scale(.94);filter:brightness(2)}65%{transform:scale(1.02)}100%{transform:none}}
 .slam{animation:slam .38s ease-out}@media(prefers-reduced-motion:reduce){.slam{animation:none}}
-</style>
+.hearts{display:flex;gap:4px;flex-wrap:wrap;align-items:center}.heart{width:20px;height:20px;image-rendering:pixelated}.hud{align-items:center}#sound{min-height:40px}</style>
 <main>
-<header><a href="./">← Dino-Matic</a><small>Adventure demo v0.3.0</small><button id="sound">Sound: ON</button></header>
+<header><a href="./">← Dino-Matic</a><small>Adventure demo v0.3.1</small><button id="sound">Enable sound ♪</button></header>
 <h1>Rex the Dinosaur</h1><p class="subtitle">Crash on Scrap Planet</p>
 <div class="hud" id="hud"></div>
 <canvas width="480" height="214" id="scene" aria-hidden="true"></canvas>
@@ -145,13 +145,15 @@ function install(mod){
 }
 function show(next,title,story,actions){
   stage=next;
-  $('hud').textContent='Hearts '+state.hp+'/10  ·  Ship parts '+state.parts.length+'/3  ·  Gear '+(state.gear.map(mod=>mod.name).join(', ')||'—');
+  const hearts=document.createElement('div');hearts.className='hearts';hearts.setAttribute('role','img');hearts.setAttribute('aria-label',state.hp+' of 10 hearts');
+  for(let i=0;i<10;i++){const h=document.createElement('span');h.className='heart';h.innerHTML='<svg viewBox="0 0 12 12" width="20" height="20" aria-hidden="true"><path d="M1 2H3V1H5V2H7V1H9V2H11V6H10V7H9V8H8V9H7V10H5V9H4V8H3V7H2V6H1Z" stroke="#a68aaf" stroke-width=".6" fill="'+(i<state.hp?'#ff4765':'#30253e')+'"/>'+(i<state.hp?'<path d="M2 3H4V5H2Z" fill="#ffb5bd"/>':'')+'</svg>';hearts.append(h);}
+  const stats=document.createElement('span');stats.textContent='Ship parts '+state.parts.length+'/3 · Gear '+(state.gear.map(mod=>mod.name).join(', ')||'—');$('hud').replaceChildren(hearts,stats);
   $('title').textContent=title;$('story').textContent=story;
   $('actions').replaceChildren(...actions.map(([label,action,tip])=>{
     const button=document.createElement('button');
     button.textContent=label;
     if(tip){const detail=document.createElement('small');detail.textContent=tip;button.append(detail);}
-    button.addEventListener('click',()=>{audioStart();fx('click');action();});
+    button.addEventListener('click',()=>{const ready=audioStart();if(action===opening){button.disabled=true;Promise.race([ready,new Promise(resolve=>setTimeout(resolve,400))]).then(()=>{fx('click');action();});}else{ready.then(()=>fx('click'));action();}});
     return button;
   }));
   draw();
@@ -275,9 +277,16 @@ function opening(){
 
 
 let ac, muted=false, beat=0, animation=0;
+function soundStatus(){ $('sound').textContent=muted?'Sound: OFF':ac&&ac.state==='running'?'Sound: ON ♪':'Enable sound ♪'; }
 function audioStart(){
- if(muted)return;
- try{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume().catch(()=>{});}catch(e){}
+ if(muted)return Promise.resolve(false);
+ try{
+ if(!ac){const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return Promise.resolve(false);ac=new Audio();ac.onstatechange=soundStatus;}
+ const resumed=ac.state==='running'?Promise.resolve():ac.resume();
+ // Start a silent buffer within the user gesture for iOS Web Audio.
+ const src=ac.createBufferSource();src.buffer=ac.createBuffer(1,1,ac.sampleRate);src.connect(ac.destination);src.start(0);
+ return resumed.then(()=>{soundStatus();return ac.state==='running';}).catch(()=>{soundStatus();return false;});
+ }catch(e){soundStatus();return Promise.resolve(false);}
 }
 function tone(f,end,d,vol=.035,type='triangle',delay=0){
  if(!ac||muted||ac.state!=='running')return;
@@ -295,8 +304,8 @@ function fx(k){
  if(k==='click')tone(480,630,.08,.018);
  if(k==='walk')tone(100,65,.09,.03);
 }
-$('sound').onclick=()=>{muted=!muted;$('sound').textContent='Sound: '+(muted?'OFF':'ON');if(!muted)audioStart();};
-setInterval(()=>{if(!ac||muted)return;const notes=[220,262,330,392,330,262,196,262];const n=notes[beat%8];tone(n,n,.18,.018,'triangle');if(beat%2===0)tone(n/2,n/2,.25,.022,'sine');beat++;},260);
+$('sound').onclick=()=>{if(!muted&&ac&&ac.state==='running'){muted=true;soundStatus();return;}muted=false;audioStart().then(ok=>{if(ok)tone(440,880,.28,.12,'triangle');});};
+setInterval(()=>{if(!ac||muted)return;const notes=[220,262,330,392,330,262,196,262];const n=notes[beat%8];tone(n,n,.18,.055,'triangle');if(beat%2===0)tone(n/2,n/2,.25,.045,'sine');beat++;},260);
 function animateScene(ms,paint,done){
  cancelAnimationFrame(animation);const start=performance.now(), reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
  $('actions').querySelectorAll('button').forEach(b=>b.disabled=true);
