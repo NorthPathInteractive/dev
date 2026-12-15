@@ -18,9 +18,9 @@ button:nth-child(n+2){background:#e9d8ff}button small{display:block;color:#33274
 button:focus-visible,a:focus-visible{outline:3px solid #ffc88b;outline-offset:3px}
 @keyframes slam{0%{transform:scale(.94);filter:brightness(2)}65%{transform:scale(1.02)}100%{transform:none}}
 .slam{animation:slam .38s ease-out}@media(prefers-reduced-motion:reduce){.slam{animation:none}}
-.hearts{display:flex;gap:4px;flex-wrap:wrap;align-items:center}.heart{width:20px;height:20px;image-rendering:pixelated}.hud{align-items:center}#sound{min-height:40px}</style>
+.hearts{display:flex;gap:4px;flex-wrap:wrap;align-items:center}.heart{width:20px;height:20px;image-rendering:pixelated}.hud{align-items:center}#sound{min-height:40px}.routeArt{display:block;width:100%;height:100px;margin-bottom:8px;border-radius:6px;background:#241d42}#actions.routes{grid-template-columns:repeat(2,minmax(0,1fr))}#actions.routes button{background:#25203e;color:#fff;border:2px solid #78d9c1}#actions.routes button:nth-child(2){border-color:#ffc88b}#actions.routes small{color:#e8d9f5}#audioTest{min-height:40px}</style>
 <main>
-<header><a href="./">← Dino-Matic</a><small>Adventure demo v0.3.1</small><button id="sound">Enable sound ♪</button></header>
+<header><a href="./">← Dino-Matic</a><small>Adventure demo v0.3.2</small><button id="sound">Enable sound ♪</button><button id="audioTest">Test speaker</button><small id="audioStatus" role="status"></small></header>
 <h1>Rex the Dinosaur</h1><p class="subtitle">Crash on Scrap Planet</p>
 <div class="hud" id="hud"></div>
 <canvas width="480" height="214" id="scene" aria-hidden="true"></canvas>
@@ -149,9 +149,11 @@ function show(next,title,story,actions){
   for(let i=0;i<10;i++){const h=document.createElement('span');h.className='heart';h.innerHTML='<svg viewBox="0 0 12 12" width="20" height="20" aria-hidden="true"><path d="M1 2H3V1H5V2H7V1H9V2H11V6H10V7H9V8H8V9H7V10H5V9H4V8H3V7H2V6H1Z" stroke="#a68aaf" stroke-width=".6" fill="'+(i<state.hp?'#ff4765':'#30253e')+'"/>'+(i<state.hp?'<path d="M2 3H4V5H2Z" fill="#ffb5bd"/>':'')+'</svg>';hearts.append(h);}
   const stats=document.createElement('span');stats.textContent='Ship parts '+state.parts.length+'/3 · Gear '+(state.gear.map(mod=>mod.name).join(', ')||'—');$('hud').replaceChildren(hearts,stats);
   $('title').textContent=title;$('story').textContent=story;
+  $('actions').classList.toggle('routes',next==='fork');
   $('actions').replaceChildren(...actions.map(([label,action,tip])=>{
     const button=document.createElement('button');
     button.textContent=label;
+    if(next==='fork'){const art=document.createElement('span');art.innerHTML=routeArt(label.startsWith('Right'));button.prepend(art);}
     if(tip){const detail=document.createElement('small');detail.textContent=tip;button.append(detail);}
     button.addEventListener('click',()=>{const ready=audioStart();if(action===opening){button.disabled=true;Promise.race([ready,new Promise(resolve=>setTimeout(resolve,400))]).then(()=>{fx('click');action();});}else{ready.then(()=>fx('click'));action();}});
     return button;
@@ -185,7 +187,10 @@ function draw(){
   ctx.fillStyle='#39275b';ctx.beginPath();ctx.moveTo(0,151);ctx.lineTo(61,77);ctx.lineTo(114,131);ctx.lineTo(157,101);ctx.lineTo(239,155);ctx.lineTo(326,111);ctx.lineTo(397,153);ctx.lineTo(459,117);ctx.lineTo(480,143);ctx.lineTo(480,214);ctx.lineTo(0,214);ctx.fill();
   rect(0,180,480,34,'#231b3b');rect(0,180,480,3,'#785387');
   for(let i=0;i<23;i++)rect((i*67)%480,188+(i*19)%24,7+i%8,2,'#413058');
-  if(stage==='upgrade') dino(145,20,6);
+  if(stage==='fork'){
+ ctx.fillStyle='#ac906b';ctx.beginPath();ctx.moveTo(190,214);ctx.lineTo(290,214);ctx.lineTo(265,159);ctx.lineTo(402,125);ctx.lineTo(360,111);ctx.lineTo(240,149);ctx.lineTo(102,111);ctx.lineTo(65,125);ctx.lineTo(215,159);ctx.closePath();ctx.fill();
+ rect(330,123,42,12,'#17112f');rect(100,119,8,6,'#8bf8e4');rect(117,132,8,6,'#8bf8e4');dino(206,123,2);
+ }else if(stage==='upgrade') dino(145,20,6);
   else if(stage!=='win'&&stage!=='travel'&&stage!=='pit'&&stage!=='strike') dino(77,77,4);
   if(stage==='battle'||stage==='reward'||stage==='friend'){
     const color=stage==='friend'?'#ffc971':enemy.color;
@@ -277,7 +282,7 @@ function opening(){
 
 
 let ac, muted=false, beat=0, animation=0;
-function soundStatus(){ $('sound').textContent=muted?'Sound: OFF':ac&&ac.state==='running'?'Sound: ON ♪':'Enable sound ♪'; }
+function soundStatus(){ $('sound').textContent=muted?'Sound: OFF':mediaMode?'Sound: ON (speaker)':ac&&ac.state==='running'?'Sound: ON ♪':'Enable sound ♪'; }
 function audioStart(){
  if(muted)return Promise.resolve(false);
  try{
@@ -289,7 +294,7 @@ function audioStart(){
  }catch(e){soundStatus();return Promise.resolve(false);}
 }
 function tone(f,end,d,vol=.035,type='triangle',delay=0){
- if(!ac||muted||ac.state!=='running')return;
+ if(mediaMode||!ac||muted||ac.state!=='running')return;
  const t=ac.currentTime+delay,o=ac.createOscillator(),g=ac.createGain();
  o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(Math.max(20,end),t+d);
  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+d);
@@ -304,13 +309,35 @@ function fx(k){
  if(k==='click')tone(480,630,.08,.018);
  if(k==='walk')tone(100,65,.09,.03);
 }
-$('sound').onclick=()=>{if(!muted&&ac&&ac.state==='running'){muted=true;soundStatus();return;}muted=false;audioStart().then(ok=>{if(ok)tone(440,880,.28,.12,'triangle');});};
+$('sound').onclick=()=>{if(mediaMode){muted=!muted;if(muted)mediaMusic.pause();else mediaMusic.play().catch(()=>{});soundStatus();return;}if(!muted&&ac&&ac.state==='running'){muted=true;soundStatus();return;}muted=false;audioStart().then(ok=>{if(ok)tone(440,880,.28,.12,'triangle');});};
 setInterval(()=>{if(!ac||muted)return;const notes=[220,262,330,392,330,262,196,262];const n=notes[beat%8];tone(n,n,.18,.055,'triangle');if(beat%2===0)tone(n/2,n/2,.25,.045,'sine');beat++;},260);
+
+function wavAudio(notes,loop=false){
+ const rate=22050,step=.25,n=Math.floor(rate*step*notes.length),buf=new ArrayBuffer(44+n*2),v=new DataView(buf);
+ function str(p,x){for(let i=0;i<x.length;i++)v.setUint8(p+i,x.charCodeAt(i));}
+ str(0,'RIFF');v.setUint32(4,36+n*2,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,n*2,true);
+ for(let i=0;i<n;i++){const t=i/rate,j=Math.min(notes.length-1,Math.floor(t/step)),u=t-j*step,f=notes[j],env=Math.min(1,u/.015)*Math.max(0,1-u/step);v.setInt16(44+i*2,Math.round(6500*env*(Math.sin(2*Math.PI*f*u)+.25*Math.sin(Math.PI*f*u))),true);}
+ const audio=new Audio(URL.createObjectURL(new Blob([buf],{type:'audio/wav'})));audio.loop=loop;return audio;
+}
+const mediaMusic=wavAudio([220,262,330,392,330,262,196,262,220,330,392,440,392,330,262,196],true);
+const mediaTest=wavAudio([440,660,880]);
+let mediaMode=false;
+$('audioTest').onclick=()=>{
+ muted=false;mediaMode=true;mediaMusic.pause();mediaTest.currentTime=0;
+ $('audioStatus').textContent='Testing speaker…';
+ mediaTest.play().then(()=>{$('audioStatus').textContent='Test playback started. If silent, check media volume and audio output.';}).catch(e=>{$('audioStatus').textContent='Audio playback blocked: '+e.name;});
+ mediaTest.onended=()=>{if(!muted&&mediaMode)mediaMusic.play().catch(()=>{$('audioStatus').textContent='Tap Enable sound to start music.';});};
+ soundStatus();
+};
+
 function animateScene(ms,paint,done){
  cancelAnimationFrame(animation);const start=performance.now(), reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
  $('actions').querySelectorAll('button').forEach(b=>b.disabled=true);
  function f(now){const t=Math.min(1,(now-start)/ms);paint(reduce?1:t);if(t<1)animation=requestAnimationFrame(f);else done();}
  animation=requestAnimationFrame(f);
+}
+function routeArt(right){
+ return '<svg class="routeArt" viewBox="0 0 180 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path fill="#45345c" d="M0 48L35 12 75 43 116 17 180 47V90H0Z"/><path fill="#a88b6a" d="M70 90H120L110 50L155 20H130L85 48Z"/>'+ (right?'<path fill="#100d25" d="M0 58L180 44V68L0 80Z"/><path stroke="#ffc88b" stroke-width="3" stroke-dasharray="5 4" fill="none" d="M80 75Q85 15 130 43"/><text x="10" y="17" fill="#ffc88b" font-size="11">JUMP!</text>':'<path fill="#82d8c7" d="M80 72h8v5h-8zM99 54h8v5h-8zM116 40h8v5h-8z"/><path fill="#e7a685" d="M134 32h20v16h-20z"/><text x="10" y="17" fill="#8bf8e4" font-size="11">ROBOT TRACKS</text>')+'</svg>';
 }
 function explore(){
  if(state.parts.length===parts.length){camp('All three parts are installed. Ready for liftoff.');return;}
